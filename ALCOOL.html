@@ -1,0 +1,1327 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>La Tournée</title>
+<meta name="claude:search" content="La Tournée est un jeu d’alcool en français entre amis sur un seul écran : cartes mélangées, quiz par équipes, missions secrètes du tueur et défis téléphone.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{box-sizing:border-box;--bg:#ffd1e8;--dot:#ff9bcb;--ink:#3b0a45;--f:#fff;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#2a0833;--dot:#561a63;--ink:#ffe3f2;--f:#43114f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#2a0833;--dot:#561a63;--ink:#ffe3f2;--f:#43114f}
+*{box-sizing:inherit}
+body{margin:0;min-height:100vh;background:var(--bg) radial-gradient(var(--dot) 18%,transparent 19%) 0 0/34px 34px;color:var(--ink);font:500 1.05rem/1.5 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1.5rem}
+h1{font-size:clamp(3.2rem,14vw,6rem);line-height:.95;margin:.5rem 0 1.2rem;font-weight:800;text-align:center;color:#ff1f8f;text-shadow:4px 4px 0 #ffd400,8px 8px 0 #3b0a45;transform:rotate(-3deg)}
+p{font-weight:800;text-align:center}
+#regles p{background:var(--f);border:3px dashed #3b0a45;border-radius:1rem;padding:.5rem;margin:0 0 .8rem}
+input:not([type=range]){font:inherit;width:100%;padding:.7rem 1rem;border-radius:1rem;border:3px solid #3b0a45;background:var(--f);color:var(--ink);margin-bottom:.8rem}
+textarea,button{font:inherit;width:100%;padding:.85rem 1.2rem;border-radius:2rem;border:3px solid #3b0a45;background:var(--f);color:var(--ink);margin-bottom:.8rem;box-shadow:0 5px 0 #3b0a45}
+textarea{min-height:9rem;border-radius:1.2rem}
+button{cursor:pointer;font-weight:800}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 #3b0a45}
+button:focus-visible,textarea:focus-visible,summary:focus-visible{outline:4px solid #2b4eff;outline-offset:3px}
+.go{background:#ffd400;color:#3b0a45;font-size:1.25rem}
+#card{background:#d6006c;color:#fff;border:4px solid #3b0a45;border-radius:2rem;box-shadow:10px 10px 0 #3b0a45;min-height:21rem;padding:1.6rem;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.4rem;margin-bottom:1.6rem}
+#type{background:#ffd400;color:#3b0a45;border-radius:2rem;padding:.3rem 1.2rem;font-weight:800;font-size:1.2rem;transform:rotate(-3deg)}
+#text{font-size:clamp(1.5rem,6vw,2.2rem);font-weight:800;line-height:1.25;margin:0;white-space:pre-line}
+summary{cursor:pointer;font-weight:800;margin:.4rem 0 1rem}
+#menu{display:grid;grid-template-columns:1fr 1fr;gap:0 .8rem}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<section id="setup">
+<h1>La Tournée</h1>
+<p>Un prénom par ligne, au moins deux.</p>
+<textarea id="names" aria-label="Prénoms"></textarea>
+<button class="go" id="start">Lancer la partie</button>
+<button id="neuf" hidden>Nouvelle partie</button>
+<p>Entre adultes. Chacun boit ce qu’il veut, eau comprise, et peut passer une carte. Personne ne conduit après avoir bu.</p>
+</section>
+<section id="game" hidden>
+<div id="card" aria-live="polite"><div id="type"></div><p id="text"></p></div>
+<div id="regles"></div>
+<div id="actions"></div>
+<details><summary>Choisir un jeu</summary><div id="menu"></div></details>
+<button id="quit">Ajouter / retirer des joueurs</button>
+</section>
+</main>
+<script>
+const L=s=>s.trim().split("\n");
+const cartes={
+"Catégorie":L(`À partir de {a} : des marques de voiture. Le premier qui bloque boit 2.
+À partir de {a} : des fromages. Le premier qui bloque boit 2.
+À partir de {a} : des excuses pour arriver en retard. Le premier qui bloque boit 2.
+À partir de {a} : des positions au foot ou dans un autre sport. Le premier qui bloque boit 2.`),
+"Duel":L(`{a} contre {b} : le premier qui rit boit 2.
+{a} contre {b} : comptez 10 secondes dans votre tête et dites stop. Un pote chronomètre, le plus loin boit 2.
+{a} contre {b} : pierre, feuille, ciseaux en 3 manches. Le perdant boit 2.`),
+"Devine le film":L(`🦁👑\n(Le Roi lion)
+🚢🧊💔\n(Titanic)
+🕷️🧑\n(Spider-Man)
+🐀👨‍🍳\n(Ratatouille)
+👻🚫\n(SOS Fantômes)`),
+"Règle":L(`Interdit de dire « oui » pendant 3 minutes. Chaque oubli : 1 gorgée.
+{a} est le maître des questions : qui lui répond boit, pendant 3 minutes.
+Interdit de prononcer un prénom pendant 3 minutes. Chaque oubli : 1 gorgée.`),
+"Pause":["Tournée d’eau pour tout le monde."]};
+const quiz=L(`Capitale de l’Australie ?|Canberra
+Combien d’os a un adulte ?|206
+Combien de touches a un piano classique ?|88
+Sur 100 adultes de 18-75 ans en France hexagonale, combien fumaient tous les jours en 2024 ?|18 (Santé publique France). Le plus proche gagne
+Distance d’un marathon en mètres ?|42 195. Le plus proche gagne
+Année de la chute du mur de Berlin ?|1989
+Plus grand océan du monde ?|Le Pacifique
+Combien de cœurs a une pieuvre ?|3
+Qui a peint La Joconde ?|Léonard de Vinci
+Symbole chimique de l’or ?|Au
+Combien de cases sur un échiquier ?|64
+Année du premier pas sur la Lune ?|1969
+Plus long fleuve entièrement en France ?|La Loire
+Combien de dents a un adulte, dents de sagesse comprises ?|32
+Combien de joueurs par équipe au handball sur le terrain ?|7`).map(x=>x.split("|"));
+const tueur=L(`Fais lever les deux mains à {b}.
+Fais dire le mot « banane » à {b}.
+Fais toucher son nez à {b}.
+Fais-toi servir un verre d’eau par {b}.
+Fais chanter {b}, même deux secondes.
+Fais demander « quoi ? » trois fois à {b}.
+Fais regarder sous la table à {b}.`);
+const tel=L(`Tout le monde ouvre TikTok et scrolle. Le premier qui tombe sur un prénom prononcé ou écrit a perdu.
+Tout le monde ouvre TikTok. Le premier qui tombe sur un sport a perdu.
+Tout le monde ouvre TikTok. Le premier qui voit la couleur rouge en gros a perdu.
+Tout le monde ouvre TikTok. Le premier qui tombe sur un animal a perdu.
+Tout le monde montre son temps d’écran du jour. Le plus élevé a perdu.
+Envoyez « tu dors ? » à un pote hors de la soirée. Le dernier à recevoir une réponse a perdu.`);
+const plus=(k,s)=>cartes[k].push(...L(s));
+plus("Catégorie",`À partir de {a} : des capitales. Le premier qui bloque boit 2.
+À partir de {a} : des rappeurs français. Le premier qui bloque boit 2.
+À partir de {a} : des garnitures de pizza. Le premier qui bloque boit 2.`);
+plus("Devine le film",`🧙‍♂️💍🌋\n(Le Seigneur des anneaux)
+🦖🏝️\n(Jurassic Park)
+🐠🔍\n(Le Monde de Nemo)
+🏠🎈\n(Là-haut)`);
+quiz.push(...L(`Capitale du Canada ?|Ottawa
+Combien de régions en France métropolitaine ?|13
+Planète la plus proche du Soleil ?|Mercure
+Combien font 7 × 8 + 6 ?|62
+Année de la Révolution française ?|1789
+Hauteur de la tour Eiffel, antennes comprises, en mètres ?|330. Le plus proche gagne
+Combien de pays dans l’Union européenne ?|27
+Quel animal terrestre est le plus rapide ?|Le guépard`).map(x=>x.split("|")));
+tueur.push(...L(`Fais dire « santé » à {b}.
+Fais-toi faire un high five par {b}.
+Fais dire ton prénom deux fois de suite à {b}.
+Fais bâiller ou faire semblant de bâiller {b}.`));
+tel.push(...L(`Tout le monde ouvre sa galerie. La 5e photo la plus gênante a perdu, au vote. Vous pouvez refuser de la montrer en buvant.
+Tout le monde ouvre Instagram. Le premier qui tombe sur une photo de vacances a perdu.
+Tout le monde montre son niveau de batterie. Le plus faible a perdu.`));
+let minuteur;
+function simple(t,l,c,fin=""){ecran(t,remplir(pioche(t,l))+fin,c,[suite])}
+function secret(t,qui,mot,consigne){ecran(t,qui+", viens lire. Les autres, ne regardez pas.","#5b3a8e",[["Voir",()=>ecran(t,mot+"\n"+consigne,"#5b3a8e",[["Terminé",suivant]])]])}
+function mime(){secret("Mime",mel([...noms])[0],pioche("mime",L(`Un pingouin
+Quelqu’un qui marche sur un Lego
+Un serveur débordé
+Un chat qui tombe
+Faire un créneau et le rater
+Monter un meuble en kit
+Promener un chien qui tire trop fort
+Chercher son téléphone alors qu’on l’a à la main
+Un réveil qu’on repousse dix fois
+Porter des courses trop lourdes sans faire deux voyages
+Se faire attaquer par un moustique la nuit
+Essayer un jean trop serré
+Courir après le bus
+Faire sauter des crêpes
+Un passager malade en avion
+Un coiffeur qui rate une coupe
+Michael Jackson (chanteur)
+Beyoncé (chanteuse)
+Freddie Mercury (chanteur)
+Stromae (chanteur)
+Aya Nakamura (chanteuse)
+Johnny Hallyday (chanteur)
+Titanic (film)
+Rocky (film)
+Jurassic Park (film)
+Harry Potter (film)
+Spider-Man (film)
+Les Dents de la mer (film)
+La Reine des neiges (film)
+Un strip-tease raté
+Un orgasme simulé
+Un rencard qui tourne mal
+Une capote impossible à ouvrir
+Se faire surprendre par ses parents
+Un coup d’un soir qui s’enfuit
+Un sexto envoyé à sa mère
+La levrette avec une crampe
+Le missionnaire très ennuyé
+Une panne au pire moment
+Un voisin qui entend tout
+Faire l’amour dans une petite voiture
+Un lit qui casse
+Enlever un soutien-gorge d’une main, sans succès
+Un caleçon coincé aux chevilles
+La marche de la honte au matin
+Draguer complètement bourré
+Embrasser beaucoup trop avec la langue
+Un suçon à cacher au travail
+Un sextoy qui vibre dans le sac à la douane
+Chercher un sextoy perdu
+Un plan à trois où l’on est oublié
+Une fessée qui fait trop mal
+Des menottes dont on a perdu la clé
+Envoyer un nude avec le bon angle
+Stalker son ex et liker par accident
+Pleurer en appelant son ex
+Vomir en plein baiser
+Une envie pressante pendant un rencard
+Une crise de jalousie au supermarché
+Se faire larguer au restaurant
+Tromper et cacher son téléphone
+Un pole dance catastrophique
+Un massage qui dérape
+Faire semblant de dormir pour éviter le deuxième round
+La douche à deux où l’un a froid
+Un coup rapide dans des toilettes
+Un film porno au scénario de plombier
+Un dominateur pas crédible
+Un dirty talk qui fait fou rire
+Se rhabiller en urgence
+Découvrir un tatouage gênant
+Un baiser avec appareil dentaire
+Jouir en trois secondes
+Le walk of shame avec une seule chaussure
+Une demande en mariage refusée
+Un test de grossesse attendu
+Se gratter là où il ne faut pas
+Un pet pendant les préliminaires
+Lécher de la chantilly avec dégoût
+Une danse collée non désirée qu’on esquive
+Un charo en boîte
+Un voyeur à la fenêtre
+Faire du sexe par téléphone au bureau
+Un massage des pieds écœurant
+Un réveil à côté d’un inconnu
+Un porno lancé avec le son à fond
+Une position du Kamasutra impossible`)),"Mime sans parler, 30 secondes. Personne ne trouve : bois 3.")}
+let audio;
+function armer(){audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}
+function son(f,d,type="square",t=0){const o=audio.createOscillator(),g=audio.createGain(),n=audio.currentTime+t;o.type=type;o.frequency.setValueAtTime(f,n);if(type==="sawtooth")o.frequency.exponentialRampToValueAtTime(30,n+d);g.gain.setValueAtTime(.35,n);g.gain.exponentialRampToValueAtTime(.001,n+d);o.connect(g).connect(audio.destination);o.start(n);o.stop(n+d)}
+const explosion=()=>{son(300,1.5,"sawtooth");son(120,1.8,"sawtooth",.05)};
+const sonnerie=()=>[0,.35,.7].forEach(t=>son(880,.3,"square",t));
+function chrono(sec,fin){armer();let r=sec;const aff=()=>$("type").textContent="⏱ "+r+" s";aff();minuteur=setInterval(()=>{r--;aff();if(r>0){if(r<=5)son(600,.1)}else{clearInterval(minuteur);sonnerie();fin()}},1000)}
+const mots=L(`PIZZA|Nourriture|Italie,fromage,four,pâte,tomate
+RACLETTE|Nourriture|fromage,hiver,pomme de terre,fondre,charcuterie
+CROISSANT|Nourriture|boulangerie,beurre,petit-déjeuner,pain au chocolat,lune
+SUSHI|Nourriture|Japon,riz,poisson,baguettes,cru
+RÉVEIL|Quotidien|matin,dormir,sonner,heure,lit
+BROSSE À DENTS|Quotidien|bouche,dentifrice,laver,salle de bain,poils
+ASCENSEUR|Quotidien|étage,monter,escalier,bouton,immeuble
+PARAPLUIE|Quotidien|pluie,eau,ouvrir,mouillé,météo
+CHARGEUR|Quotidien|téléphone,batterie,prise,câble,brancher
+GIRAFE|Animal|cou,grand,Afrique,taches,savane
+PINGOUIN|Animal|froid,banquise,oiseau,noir,glace
+KANGOUROU|Animal|Australie,poche,sauter,bébé,boxe
+REQUIN|Animal|mer,dents,poisson,aileron,mordre
+PARESSEUX|Animal|lent,arbre,dormir,griffes,animal
+TITANIC|Film|bateau,iceberg,Jack,couler,Rose
+LE ROI LION|Film|Simba,Disney,savane,père,Afrique
+HARRY POTTER|Film|sorcier,baguette,Poudlard,cicatrice,magie
+STAR WARS|Film|espace,sabre,Vador,force,Yoda
+SHREK|Film|ogre,vert,âne,marais,princesse
+FOOTBALL|Sport|ballon,but,pied,équipe,gardien
+NATATION|Sport|piscine,eau,nager,maillot,crawl
+BOXE|Sport|gants,ring,frapper,combat,KO
+PARIS|Lieu|France,capitale,tour Eiffel,métro,Seine
+PLAGE|Lieu|sable,mer,vacances,soleil,serviette
+CAMPING|Lieu|tente,vacances,caravane,dormir,nature
+BOÎTE DE NUIT|Lieu|danser,musique,videur,soirée,DJ
+DENTISTE|Métier|dent,carie,bouche,fauteuil,douleur
+POMPIER|Métier|feu,camion,rouge,eau,incendie
+COIFFEUR|Métier|cheveux,ciseaux,couper,salon,shampoing
+MARIAGE|Vie|bague,robe,amour,mairie,église
+ANNIVERSAIRE|Vie|gâteau,bougies,cadeau,âge,fête
+GUEULE DE BOIS|Vie|alcool,lendemain,tête,boire,soirée
+TIKTOK|Internet|vidéo,danse,application,scroller,réseau
+SELFIE|Internet|photo,téléphone,soi-même,visage,perche`).map(x=>x.split("|"));
+function interdit(){const t="Mot interdit",c="#5b3a8e",a=mel([...noms])[0],[m,th,l]=pioche("mot",mots);
+ ecran(t,a+", viens lire. Celui qui devine ne doit pas voir l’écran.",c,[["Voir le mot",()=>ecran(t,m+" ("+th+")\n\nInterdit :\n"+l.split(",").join("\n"),c,[["Lancer les 20 secondes",()=>{
+  $("actions").replaceChildren();
+  chrono(20,()=>ecran("Temps écoulé",m+"\nPas trouvé ou mot interdit : "+a+" boit 3.",c,[suite]));
+  const b=document.createElement("button");b.className="go";b.textContent="Trouvé !";b.onclick=()=>ecran(t,"Bravo ! "+a+" distribue 3 gorgées.",c,[suite]);$("actions").append(b);
+ }]])]])}
+function rire(){const t="Qui rit boit",c="#8a2d7a",a=mel([...noms])[0];
+ const gage=pioche("gage",L(`sans parler, seulement avec des gestes
+avec un accent improbable
+en imitant quelqu’un du groupe (sans être méchant)
+en racontant ta pire honte très sérieusement
+en faisant un animal
+en présentant la météo de la soirée
+en chantant tout ce que tu dis
+en vendant un objet de la pièce comme au téléachat
+en commentant un match de foot
+en parlant comme un robot
+en faisant une déclaration d’amour à une chaise
+en jouant un prof énervé
+en chuchotant
+en dansant au ralenti
+en racontant un conte pour enfants
+en imitant un influenceur
+en faisant un discours de mariage
+en parlant sans ouvrir la bouche
+en jouant une grand-mère ou un grand-père
+en mimant une dispute avec un objet
+en jouant un acteur porno très mauvais
+en draguant lourdement une lampe
+en simulant un orgasme au supermarché
+en racontant ta première panne comme un drame
+en vendant un sextoy au téléachat
+en commentant un rapport comme un match
+en expliquant le 69 à un extraterrestre
+en rompant avec ta chaussure
+en faisant une scène de jalousie à un coussin
+en lisant la liste de courses d’une voix érotique
+en jouant un ex bourré qui rappelle
+en donnant la météo de ton slip
+en confessant tes péchés à un prêtre imaginaire
+en faisant un strip-tease de chaussettes
+en présentant tes conquêtes comme un musée
+en jouant un coach sexuel incompétent
+en plaidant ton infidélité au tribunal
+en gémissant entre chaque phrase
+en draguant comme un vieux charo
+en annonçant ton divorce en chanson
+en jouant un vigile de boîte vexé
+en faisant ton profil d’appli à voix haute
+en décrivant un baiser comme un documentaire animalier
+en pleurant ton lit vide
+en expliquant à tes parents tes nuits
+en jouant une hôtesse de l’air très coquine
+en faisant une pub pour des préservatifs
+en mimant un accouchement de ta dignité
+en imitant ton propre réveil après la cuite
+en jouant un notaire qui lit ton historique
+en chuchotant des mots cochons à une chaise
+en transformant une recette en dirty talk
+en faisant un rap sur ta vie sexuelle
+en jouant un détective qui enquête sur un suçon
+en annonçant les arrêts de métro très sensuellement
+en donnant un cours magistral de préliminaires
+en négociant le prix de ta virginité de chaussette
+en jouant un jaloux avec un GPS
+en faisant ton discours de célibataire de l’année
+en défilant en sous-vêtements imaginaires`));
+ ecran(t,a+" doit faire rire le groupe "+gage+".",c,[["Lancer les 30 secondes",()=>{
+  const fini=(x)=>ecran(t,x,c,[suite]);
+  $("actions").replaceChildren();chrono(30,()=>fini("Personne n’a ri : "+a+" boit 3."));
+  const b=document.createElement("button");b.className="go";b.textContent="Quelqu’un a ri";b.onclick=()=>fini("Les rieurs boivent 2 et "+a+" en distribue 2.");$("actions").append(b);
+ }]])}
+function bombe(){const t="La bombe",th=pioche("bombe",L(`des prénoms en M
+des pays d’Europe
+des marques de vêtements
+des films d’animation
+des endroits     où faire l'amour
+des choses dans une salle de bain
+des choses dans un sac à main
+des choses qu’on emmène à la plage
+des aliments du petit-déjeuner
+des fruits
+des légumes
+des desserts
+des cocktails
+des fast-foods
+des animaux de la ferme
+des animaux marins
+des métiers
+des sports
+des chanteurs français
+des chanteuses internationales
+des séries
+des films d’horreur
+des super-héros
+des personnages de dessins animés
+des applis sur un téléphone
+des instruments de musique
+des excuses pour annuler une soirée
+des choses qui puent
+des positions sexuelles
+des mots pour dire pénis
+des mots pour dire vulve
+des mots pour dire faire l’amour
+des sextoys ou accessoires coquins
+des fétiches
+des zones érogènes
+des excuses après une panne
+des raisons de tromper
+des raisons de se faire larguer
+des choses qu’on crie au lit
+des choses à ne jamais dire au lit
+des tue-l’amour
+des catégories de porno entre adultes
+des choses qui vibrent
+des choses qu’on lèche
+des applis de rencontre
+des phrases de drague lourdes
+des insultes pour un ex
+des défauts des gens présents
+des endroits où vomir en soirée
+des choses qu’on cache à ses parents
+des mensonges de célibataire
+des choses qu’on trouve sous un lit
+des bruits de chambre à coucher
+des surnoms coquins
+des sous-vêtements
+des prétextes pour partir au matin
+des choses qu’on fait ivre et qu’on regrette
+des signes qu’on est trompé
+des choses qui font bander ou mouiller
+des parties du corps qu’on embrasse
+des choses dures
+des choses humides
+des endroits risqués pour un coup rapide
+des célébrités qu’on mettrait dans son lit
+des choses qu’on fait aux toilettes
+des raisons de bloquer quelqu’un
+des red flags
+des choses qu’on regrette d’avoir envoyées
+des mots qui mettent mal à l’aise
+des façons de dire qu’on est bourré
+des choses qui se sucent
+des ambiances pour une nuit torride
+des excuses pour ne pas mettre la main au portefeuille
+des gestes de drague
+des films avec une scène chaude
+des choses qu’on attache
+des problèmes après une nuit à deux
+des pires cadeaux à un partenaire
+des choses qu’on mouille
+des surnoms pour un charo
+des défauts au lit
+des raisons de simuler`));ecran(t,"Citez "+th+" en vous passant un objet. Celui qui l’a à l’explosion boit 3.","#8a3b00",[["Allumer la mèche",()=>{armer();ecran(t,"💣 "+th,"#8a3b00",[["Annuler",suivant]]);let n=0;tic=setInterval(()=>son(n++%2?700:1000,.06),500);minuteur=setTimeout(()=>(explosion(),ecran(t,"💥 Boum !","#b01e55",[suite])),15000+Math.random()*30000)}]])}
+function verites(){simple("2 vérités, 1 mensonge",["{a}, dis deux vérités et un mensonge. Ceux qui se trompent boivent 1. Si tout le monde trouve, tu bois 3.","{a}, deux vérités et un mensonge sur ton enfance. Chaque erreur : 1 gorgée. Tout le monde trouve : tu bois 3.","{a}, deux vérités et un mensonge sur tes histoires d’amour. Chaque erreur : 1 gorgée. Tout le monde trouve : tu bois 3.","{a}, deux vérités et un mensonge sur {b}. {b} se tait. Chaque erreur : 1 gorgée."],"#3454d1")}
+function vingtEtUn(){simple("Le 21",["À partir de {a}, comptez jusqu’à 21 en disant un à trois nombres chacun. Qui dit 21 boit 3 et invente une règle."],"#08735f")}
+ 
+ 
+function valise(){simple("Dans ma valise",["{a} commence : « Dans ma valise, je mets… ». Chacun répète la liste et ajoute un objet. La première erreur boit 3."],"#1b6a8f")}
+const chiffres=L(`Quel pourcentage de Français boit du café tous les jours ?|Environ 80 % (étude OpinionWay pour Delta Cafés)
+Quel pourcentage de Français a déjà fait semblant d’aimer le café ?|25 % (OpinionWay, 2025)
+Combien de kilomètres un humain marche-t-il dans sa vie ?|Ordre de grandeur : 100 000 km
+Combien d’années passe-t-on à dormir dans une vie de 80 ans ?|Environ 26 ans
+Combien de fois le cœur bat-il dans une vie ?|Environ 3 milliards
+Quel pourcentage de l’humanité est gaucher ?|Environ 10 %
+Quel pourcentage du corps d’un adulte est fait d’eau ?|Environ 60 %
+Quel pourcentage de la Terre est couvert d’eau ?|Environ 71 %
+Quel pourcentage de l’eau sur Terre est salée ?|Environ 97 %
+Quel pourcentage d’azote dans l’air ?|Environ 78 %
+Quel pourcentage de l’énergie du corps le cerveau consomme-t-il ?|Environ 20 %
+Combien de fois respire-t-on par jour ?|Environ 20 000
+Combien de cheveux perd-on par jour ?|Entre 50 et 100
+Combien de litres de sang dans un corps adulte ?|Environ 5
+De combien de centimètres les cheveux poussent-ils par mois ?|Environ 1 cm
+Quelle est la surface de la peau d’un adulte ?|Environ 2 m²
+Quelle est la distance entre la Terre et la Lune, en km ?|Environ 384 000
+Quel est le tour de la Terre à l’équateur, en km ?|Environ 40 000
+Combien de minutes dans une semaine ?|10 080`).map(x=>x.split("|"));
+const jauges=L(`charo
+radin
+jaloux
+de mauvaise foi
+confiant envers soi même
+doué au lit
+romantique
+têtu
+à l'aise en société
+paresseux
+manipulateur
+fiable quand il faut garder un secret
+en retard
+accro au téléphone
+mauvais perdant
+coquin
+naïf
+un ego surdimensionné
+capable de survivre seul sur une île
+bon cuisinier
+susceptible
+fêtard
+fidèle`);
+function jauge(){
+ const t="La jauge",c="#6a22d9",a=mel([...noms])[0],autres=noms.filter(n=>n!==a),votes=[];
+ const trait=pioche("jauge",jauges).replace("méché","méchant");
+ const q="À quel point "+a+" est "+trait+" ?";
+ function saisir(qui,consigne,ok){
+  const r=document.createElement("input"),o=document.createElement("p");
+  ecran(t,q+"\n"+qui+", "+consigne,c,[["Valider",()=>ok(+r.value)]]);
+  r.type="range";r.min=0;r.max=100;r.value=50;r.style.width="100%";r.setAttribute("aria-label","Pourcentage");
+  o.textContent="50 %";r.oninput=()=>o.textContent=r.value+" %";
+  $("actions").prepend(o,r);
+ }
+ function vote(){
+  if(votes.length<autres.length){saisir(autres[votes.length],"place la jauge en secret.",v=>{votes.push(v);vote()});return}
+  const moy=Math.round(votes.reduce((x,y)=>x+y,0)/votes.length);
+  saisir(a,"à ton avis, quelle est la moyenne du groupe ?",g=>ecran(t,q+"\nMoyenne du groupe : "+moy+" %\n"+a+" a dit : "+g+" %\n"+(Math.abs(g-moy)<=5?"Gagné ! "+a+" distribue 3.":"Perdu ! "+a+" boit 3."),c,[suite]));
+ }
+ vote();
+}
+delete cartes["Devine le film"];
+let tic;
+const a1=t=>"À partir de {a} : "+t+". Le premier qui bloque boit 2.";
+plus("Catégorie",["des pays d’Afrique","des séries","des cocktails","des marques de baskets","des super-héros","des chanteurs français","des animaux à plumes","des métiers","des parfums de glace","des applis","des clubs de foot","des choses dans une valise","des films avec un animal","des fast-foods","des sauces","des villes de France","des instruments de musique","des bonbons","des youtubeurs","des raisons de rompre","des parties du corps en 4 lettres","des choses qui collent","des dessins animés d’enfance"].map(a1).join("\n"));
+plus("Duel",`{a} contre {b} : bras de fer chinois avec les pouces. Le perdant boit 2.
+{a} contre {b} : le premier qui cligne des yeux boit 2.
+{a} contre {b} : tenez sur un pied les yeux fermés. Le premier qui pose l’autre boit 2.
+{a} contre {b} : citez des marques à tour de rôle. Le premier qui sèche boit 2.
+{a} contre {b} : le dernier à toucher son nez boit 2. Partez !
+{a} contre {b} : devinez un chiffre de 1 à 10 choisi par le groupe. Le plus loin boit 2.
+{a} contre {b} : dites « chaussettes sèches » cinq fois très vite. La première erreur boit 2.
+{a} contre {b} : pile ou face sur le téléphone. Le perdant boit 2.
+{a} contre {b} : qui tient la planche le plus longtemps ? Le perdant boit 2.
+{a} contre {b} : regardez-vous sérieusement et dites « je t’aime ». Le premier qui rit boit 2.
+{a} contre {b} : citez 5 pays en 10 secondes chacun. Celui qui rate boit 2.
+{a} contre {b} : devinez l’heure sans regarder. Le plus loin boit 2.`);
+plus("Règle",`Interdit de dire « non » pendant 3 minutes. Chaque oubli : 1 gorgée.
+On boit uniquement de la main gauche pendant 3 minutes.
+Interdit de montrer du doigt pendant 3 minutes.
+{a} est la reine ou le roi : on dit « votre majesté » pour lui parler.
+Avant de boire, il faut dire « santé les champions ». Oubli : 1 gorgée.
+Interdit de dire « boire » pendant 3 minutes.
+Tout le monde parle avec un accent pendant 3 minutes.
+{a} choisit un mot interdit pour 3 minutes.
+Interdit de toucher son téléphone pendant 3 minutes.
+{a} et {b} sont liés : quand l’un boit, l’autre aussi, pendant 3 minutes.
+Chaque phrase doit finir par « mon chou » pendant 3 minutes.
+Interdit de croiser les bras pendant 3 minutes.
+{a} invente une règle. Elle dure 3 minutes.
+Quand {a} se touche le nez, tout le monde l’imite. Le dernier boit.
+Interdit de dire « je » pendant 3 minutes.`);
+quiz.push(...`Capitale du Japon ?|Tokyo
+Capitale du Brésil ?|Brasilia
+Combien de départements en France ?|101
+Combien de côtés a un hexagone ?|6
+Fin de la Seconde Guerre mondiale ?|1945
+Plus grande planète du système solaire ?|Jupiter
+Combien de pattes a une araignée ?|8
+Joueurs d’une équipe de volley sur le terrain ?|6
+Plus haut sommet du monde ?|L’Everest
+Qui a écrit Les Misérables ?|Victor Hugo
+Combien d’anneaux sur le drapeau olympique ?|5
+Cartes dans un jeu classique sans joker ?|52
+Secondes dans une heure ?|3 600
+Monnaie du Japon ?|Le yen
+Plus petit pays du monde ?|Le Vatican
+Racine carrée de 144 ?|12
+Année de présentation du premier iPhone ?|2007
+Vertèbres cervicales chez l’humain ?|7
+Vitesse de la lumière en km par seconde ?|Environ 300 000. Le plus proche gagne
+Joueurs d’une équipe de rugby à XV sur le terrain ?|15
+Formule chimique de l’eau ?|H2O
+Capitale de l’Espagne ?|Madrid
+Jours dans une année bissextile ?|366
+Dans quel pays se trouve Marrakech ?|Le Maroc
+Combien de lettres dans l’alphabet français ?|26
+Quel est le plus grand animal du monde ?|La baleine bleue
+Combien de faces a un cube ?|6`.split("\n").map(x=>x.split("|")));
+tueur.push(...L(`Fais dire « non » à {b}.
+Fais rire {b}.
+Fais-toi faire un compliment par {b}.
+Fais changer {b} de place.
+Fais dire une couleur à {b}.
+Fais-toi prêter le téléphone de {b}.
+Fais prononcer un prénom de célébrité à {b}.
+Fais lever {b} de sa chaise.
+Fais un check du poing avec {b}.
+Fais dire « c’est pas faux » à {b}.
+Fais regarder le plafond à {b}.
+Fais demander l’heure à {b}.
+Fais répéter un de tes mots à {b}.
+Fais taper dans les mains à {b}.`));
+tel.push(...L(`Tout le monde ouvre TikTok. Le premier qui tombe sur une recette a perdu.
+Tout le monde ouvre TikTok. Le premier qui tombe sur quelqu’un qui danse a perdu.
+Tout le monde ouvre TikTok. Le premier qui tombe sur une voiture a perdu.
+Tout le monde ouvre TikTok. Le premier qui tombe sur une pub a perdu.
+Tout le monde ouvre Instagram. Le premier qui tombe sur un chien a perdu.
+Montrez votre nombre de messages non lus. Le plus élevé a perdu.
+Montrez votre dernier emoji utilisé. Le groupe élit le plus gênant.
+Montrez votre nombre d’alarmes. Celui qui en a le plus a perdu.
+Montrez la dernière chanson écoutée. La pire, au vote, a perdu.
+Montrez votre fond d’écran. Le moins stylé, au vote, a perdu.
+Montrez votre nombre de photos. Le plus petit total a perdu.`));
+cartes["Question"]=L(`{a}, qui ici te tape le plus sur les nerfs, et pourquoi ? Réponds ou bois 3.
+{a}, balance le pire dossier que tu as sur {b}. Réponds ou bois 3.
+{a}, qui ici a le pire goût en matière de partenaires ? Réponds ou bois 2.
+{a}, qu’est-ce que tu as déjà dit sur {b} dans son dos ? Réponds ou bois 3.
+{a}, qui ici tu ne laisserais jamais seul avec ton ex ? Réponds ou bois 2.
+{a}, quel secret d’un pote présent as-tu eu le plus de mal à garder ? Réponds ou bois 3.
+{a}, classe {b} sur 10 en tant que pote et justifie. Réponds ou bois 2.
+{a}, quel est le pire mensonge que tu as fait à quelqu’un de cette table ? Réponds ou bois 3.
+{a}, qui ici a le plus changé en mal ? Réponds ou bois 2.
+{a}, quelle soirée avec {b} devrait rester secrète ? Raconte-la. Réponds ou bois 3.
+{a}, montre ta dernière recherche internet ou explique-la. Réponds ou bois 2.
+{a}, lis ton dernier message qui parle de quelqu’un ici. Réponds ou bois 3.`);
+cartes["Coquin"]=L(`{a}, quel est ton body count ? Réponds ou bois 3.
+{a}, quelle est ta position préférée ? Réponds ou bois 2.
+{a}, quel est l’endroit le plus risqué où tu as couché ? Réponds ou bois 2.
+{a}, raconte ton pire coup au lit. Réponds ou bois 3.
+{a}, qui ici péchorais-tu si tu étais obligé ? Réponds ou bois 3.
+{a}, as-tu déjà couché avec l’ex d’un pote ? Réponds ou bois 3.
+{a}, quel est ton fantasme le plus inavouable ? Réponds ou bois 3.
+{a}, as-tu déjà envoyé un nude ? À combien de personnes ? Réponds ou bois 2.
+{a}, as-tu déjà simulé ? Raconte la dernière fois. Réponds ou bois 2.
+{a}, quelle pratique refuses-tu absolument, et laquelle te tente ? Réponds ou bois 2.
+{a}, à quand remonte ta dernière fois ? Réponds ou bois 2.
+{a}, combien de temps dure vraiment ta meilleure performance ? Réponds ou bois 2.
+{a}, sextoys : lesquels as-tu, ou lequel voudrais-tu ? Réponds ou bois 2.
+{a}, as-tu déjà fait un plan à trois, ou le ferais-tu ? Avec quel genre de personnes ? Réponds ou bois 2.
+{a}, as-tu déjà été surpris en pleine action ? Par qui ? Réponds ou bois 2.
+{a}, qu’est-ce qui te fait grimper au rideau à coup sûr ? Réponds ou bois 2.
+{a}, quel est le message le plus chaud que tu aies envoyé ? Cite-le. Réponds ou bois 3.
+{a}, as-tu déjà eu une panne ou un gros raté ? Détaille. Réponds ou bois 2.
+{a}, qui ici, selon toi, est le meilleur coup ? Réponds ou bois 3.
+{a}, plutôt dominer ou être dominé ? Donne un exemple. Réponds ou bois 2.`);
+cartes["Dénonce"]=L(`Qui a le plus gros body count ? L’élu boit 2.
+Qui est le pire coup au lit ? L’élu boit 2.
+Qui est le meilleur coup, à vue de nez ? L’élu boit 2.
+Qui a déjà trompé, ou le fera en premier ? L’élu boit 2.
+Qui coucherait avec son ex ce soir ? L’élu boit 2.
+Qui coucherait avec l’ex d’un pote ? L’élu boit 2.
+Qui envoie le plus de nudes ? L’élu boit 2.
+Qui est le plus gros charo ? L’élu boit 2.
+Qui simule le plus ? L’élu boit 2.
+Qui a les fantasmes les plus tordus ? L’élu boit 2.
+Qui finit le plus vite ? L’élu boit 2.
+Qui est le plus hypocrite ? L’élu boit 2.
+Qui parle le plus dans le dos des autres ? L’élu boit 2.
+Qui est incapable de garder un secret ? L’élu boit 2.
+Qui lâcherait ses potes pour un plan cul ? L’élu boit 2.
+Qui ment le plus sur sa vie amoureuse ? L’élu boit 2.
+Qui a les pires critères pour pécho ? L’élu boit 2.
+Qui est le plus toxique en couple ? L’élu boit 2.
+Qui doit de l’argent à tout le monde et fait semblant d’oublier ? L’élu boit 2.
+Qui se la raconte le plus pour rien ? L’élu boit 2.
+Qui est le plus chiant quand il a bu ? L’élu boit 2.
+Qui trahirait le groupe pour 10 000 € ? L’élu boit 2.
+Qui a le dossier le plus honteux que personne ne connaît ? L’élu boit 2.
+Qui retournerait avec la pire personne de sa vie ? L’élu boit 2.`);
+cartes["Je n’ai jamais"]=L(`Levez la main si vous avez déjà couché le premier soir. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà eu un coup d’un soir dont vous avez oublié le prénom. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà couché avec un ex en sachant que c’était une erreur. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà trompé quelqu’un. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà envoyé un nude. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà fait l’amour dans un lieu public. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà simulé un orgasme. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà fantasmé sur quelqu’un présent ici. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà couché avec deux personnes différentes dans la même semaine. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà menti sur votre nombre de partenaires. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà critiqué dans son dos quelqu’un présent ici. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà répété un secret qu’on vous avait confié. Mains levées : 2 gorgées.`);
+plus("Règle",`{a} choisit sa propre règle.
+{a} choisit sa règle, et personne ne peut la contester.`);
+cartes["Dénonce"].push(...L(`Qui ici est le plus faux avec les gens ? L’élu boit 3.
+Qui est le pote le moins fiable de la table ? L’élu boit 3.
+Qui a déjà dragué la personne qui plaisait à un pote ? L’élu boit 3.
+Qui coucherait avec quelqu’un en couple sans hésiter ? L’élu boit 3.
+Qui a le plus de chances d’avoir une double vie ? L’élu boit 3.
+Qui mériterait de se faire larguer par message ? L’élu boit 3.
+Qui est le plus insupportable en couple ? L’élu boit 3.
+Qui se croit beaucoup plus beau qu’en vrai ? L’élu boit 3.
+Qui critique tout le monde mais ne supporte aucune remarque ? L’élu boit 3.
+Qui a la pire hygiène ? L’élu boit 3.
+Qui vendrait le secret d’un pote pour un ragot ? L’élu boit 3.
+Qui est le plus gros profiteur du groupe ? L’élu boit 3.
+Qui a déjà couché pour se venger, ou le ferait ? L’élu boit 3.
+Qui a le body count le plus gonflé par rapport à la vérité ? L’élu boit 3.
+Qui envoie un message à son ex dès le troisième verre ? L’élu boit 3.`));
+cartes["Coquin"].push(...L(`{a}, quelle est la chose la plus cochonne que tu aies faite ? Réponds ou bois 3.
+{a}, quel est ton mot ou ta phrase préférée au lit ? Réponds ou bois 3.
+{a}, avaler, recracher, ou jamais de la vie ? Développe. Réponds ou bois 3.
+{a}, fellation ou cunnilingus : donner ou recevoir, et pourquoi ? Réponds ou bois 3.
+{a}, quel est ton avis sincère sur la sodomie, et as-tu testé ? Réponds ou bois 3.
+{a}, combien de fois par semaine tu te fais plaisir en solo ? Réponds ou bois 3.
+{a}, quel genre de porno regardes-tu ? Réponds ou bois 3.
+{a}, quel est l’endroit le plus insolite où tu as joui ? Réponds ou bois 3.
+{a}, quel est ton record de fois en une nuit ? Réponds ou bois 3.
+{a}, fessée, attaches, étranglement léger : qu’est-ce qui t’excite ? Réponds ou bois 3.
+{a}, as-tu déjà couché avec quelqu’un juste par ennui ? Raconte. Réponds ou bois 3.
+{a}, quelle personne présente a selon toi les pratiques les plus folles ? Réponds ou bois 3.
+{a}, quel bruit ou quelle tête tu fais quand tu jouis ? Imite. Réponds ou bois 3.
+{a}, quelle est la taille ou la forme que tu préfères, sans mentir ? Réponds ou bois 3.
+{a}, quel est ton moment le plus gênant pendant le sexe ? Réponds ou bois 3.`));
+cartes["Dénonce"].push(...L(`Qui est le plus gros menteur au lit ? L’élu boit 3.
+Qui a le plus de chances de tromper en vacances ? L’élu boit 3.
+Qui coucherait pour une promotion ? L’élu boit 3.
+Qui coucherait pour 1 000 € ? L’élu boit 3.
+Qui ouvrirait un compte OnlyFans ? L’élu boit 3.
+Qui a le plus de vidéos qu’il ne faudrait pas voir ? L’élu boit 3.
+Qui a déjà été l’amant ou la maîtresse de quelqu’un ? L’élu boit 3.
+Qui couche avec n’importe qui quand il a bu ? L’élu boit 3.
+Qui a les standards les plus bas ? L’élu boit 3.
+Qui est le plus frustré sexuellement ? L’élu boit 3.
+Qui pense au sexe toutes les cinq minutes ? L’élu boit 3.
+Qui est le plus nul en préliminaires ? L’élu boit 3.
+Qui est le plus égoïste au lit ? L’élu boit 3.
+Qui fait le plus de bruit au lit ? L’élu boit 3.
+Qui est secrètement le plus pervers ? L’élu boit 3.
+Qui a le plus gros dossier sexuel ? L’élu boit 3.
+Qui tenterait un plan à trois ce soir ? L’élu boit 3.
+Qui a déjà maté quelqu’un d’ici en secret ? L’élu boit 3.
+Qui a déjà fantasmé sur le partenaire d’un pote ? L’élu boit 3.
+Qui finirait avec un ex toxique dès ce week-end ? L’élu boit 3.
+Qui est le plus désespéré sur les applis ? L’élu boit 3.
+Qui ment sur ses exploits au lit ? L’élu boit 3.
+Qui serait le premier à craquer en couple libre ? L’élu boit 3.
+Qui se fait le plus souvent larguer, et l’a mérité ? L’élu boit 3.
+Qui est le plus manipulateur ? L’élu boit 3.
+Qui est le plus jaloux maladif ? L’élu boit 3.
+Qui fouille le plus dans le téléphone des autres ? L’élu boit 3.
+Qui est le plus lâche quand il faut rompre ? L’élu boit 3.
+Qui ghoste le plus salement ? L’élu boit 3.
+Qui a brisé le plus de cœurs ? L’élu boit 3.
+Qui est le plus radin avec ses potes ? L’élu boit 3.
+Qui est le plus égoïste du groupe ? L’élu boit 3.
+Qui fait semblant d’aller bien tout en critiquant tout le monde ? L’élu boit 3.
+Qui a le plus mauvais fond quand il est vexé ? L’élu boit 3.
+Qui serait le premier à retourner sa veste ? L’élu boit 3.
+Qui disparaît dès qu’il est en couple ? L’élu boit 3.
+Qui ne vient aux soirées que quand il n’a rien de mieux ? L’élu boit 3.
+Qui est le plus gênant devant les parents ? L’élu boit 3.
+Qui a la vie la plus en bordel ? L’élu boit 3.
+Qui fait le plus pitié en draguant ? L’élu boit 3.
+Qui se prend pour un dieu du sexe à tort ? L’élu boit 3.
+Qui a la galerie de téléphone la plus compromettante ? L’élu boit 3.
+Qui enverrait un nude à la mauvaise personne ? L’élu boit 3.
+Qui a déjà couché avec quelqu’un dont il a honte ? L’élu boit 3.
+Qui nierait avoir couché avec quelqu’un d’ici ? L’élu boit 3.
+Qui pourrait finir avec quelqu’un de cette table ? L’élu boit 3.
+Qui est le plus susceptible d’avoir un fétiche bizarre ? L’élu boit 3.
+Qui a les goûts les plus douteux en porno ? L’élu boit 3.
+Qui tiendrait le moins longtemps sans sexe ? L’élu boit 3.
+Qui se ferait surprendre dans des toilettes de bar ? L’élu boit 3.
+Qui survivrait le moins à un test de fidélité ? L’élu boit 2.
+Qui serait le pire ex à croiser ? L’élu boit 2.
+Qui mérite le prix de la mauvaise foi ? L’élu boit 2.
+Qui a le plus souvent gâché une soirée ? L’élu boit 2.
+Qui pleurnicherait le plus pour se faire plaindre ? L’élu boit 2.`));
+cartes["Coquin"].push(...L(`{a}, quelle est ta zone la plus sensible ? Réponds ou bois 3.
+{a}, quel est ton fétiche secret ? Réponds ou bois 3.
+{a}, quel jeu de rôle te fait envie ? Réponds ou bois 3.
+{a}, as-tu déjà utilisé de la nourriture au lit ? Réponds ou bois 3.
+{a}, quelle est la pire odeur ou surprise que tu aies eue en déshabillant quelqu’un ? Réponds ou bois 3.
+{a}, poils : qu’exiges-tu, et toi tu en es où ? Réponds ou bois 3.
+{a}, as-tu déjà filmé tes ébats ? Réponds ou bois 3.
+{a}, as-tu déjà couché dans le lit de tes parents ? Réponds ou bois 3.
+{a}, as-tu déjà couché chez un pote de cette table ? Où exactement ? Réponds ou bois 3.
+{a}, as-tu déjà fait ça pendant que quelqu’un dormait dans la même pièce ? Réponds ou bois 3.
+{a}, quelle est la plus grosse différence d’âge entre adultes que tu aies eue ? Réponds ou bois 3.
+{a}, as-tu déjà couché avec un collègue ? Réponds ou bois 3.
+{a}, quel métier ou uniforme te fait fantasmer ? Réponds ou bois 3.
+{a}, quelle célébrité imagines-tu quand tu es seul ? Réponds ou bois 3.
+{a}, à qui d’ici as-tu déjà pensé dans un moment chaud ? Réponds ou bois 3.
+{a}, quelle personne d’ici embrasserais-tu avec la langue ? Réponds ou bois 3.
+{a}, classe les personnes d’ici de la plus à la moins chaude. Réponds ou bois 3.
+{a}, qui ici a selon toi le plus beau corps ? Réponds ou bois 3.
+{a}, quelle partie du corps de {b} te plaît le plus ? Réponds ou bois 3.
+{a}, décris comment {b} doit être au lit, selon toi. Réponds ou bois 3.
+{a}, quel est ton avis honnête sur la taille ? Réponds ou bois 3.
+{a}, as-tu déjà menti en disant « c’était génial » ? Réponds ou bois 3.
+{a}, as-tu déjà arrêté en plein milieu ? Pourquoi ? Réponds ou bois 3.
+{a}, as-tu déjà eu un fou rire pendant l’acte ? Réponds ou bois 3.
+{a}, as-tu déjà dit le mauvais prénom ? Réponds ou bois 3.
+{a}, quelle est ta fréquence idéale par semaine ? Réponds ou bois 3.
+{a}, quelle est la plus longue séance que tu aies tenue ? Réponds ou bois 3.
+{a}, matin au réveil avec l’haleine : oui ou non ? Réponds ou bois 3.
+{a}, as-tu déjà fait l’amour dans une voiture ? Raconte le pire. Réponds ou bois 3.
+{a}, et dans l’eau : déjà testé ? Réponds ou bois 3.
+{a}, quel lieu public te tente le plus ? Réponds ou bois 3.
+{a}, as-tu déjà regardé du porno à plusieurs ? Réponds ou bois 3.
+{a}, quelle catégorie de porno aurais-tu honte d’avouer ? Réponds ou bois 3.
+{a}, quel est le jouet le plus étrange que tu aies essayé ? Réponds ou bois 3.
+{a}, bander les yeux ou être attaché : tu choisis quoi ? Réponds ou bois 3.
+{a}, aimes-tu qu’on te parle cru ? Donne un exemple. Réponds ou bois 3.
+{a}, quelle insulte ou quel mot doux t’excite d’un partenaire consentant ? Réponds ou bois 3.
+{a}, as-tu déjà eu un plan cul régulier ? Comment ça a fini ? Réponds ou bois 3.
+{a}, as-tu déjà couché avec deux potes d’un même groupe ? Réponds ou bois 3.
+{a}, quel est ton coup le plus regretté ? Réponds ou bois 3.
+{a}, qui est ton meilleur coup à vie ? Décris pourquoi, sans le nom. Réponds ou bois 3.
+{a}, qu’est-ce que ton dernier partenaire faisait mal ? Réponds ou bois 3.
+{a}, quelle critique t’a-t-on faite au lit ? Réponds ou bois 3.
+{a}, quelle note sur 10 te donnes-tu au lit ? Justifie. Réponds ou bois 3.
+{a}, quel est ton geste technique dont tu es le plus fier ? Réponds ou bois 3.
+{a}, montre avec les mains ce qui te fait le plus d’effet. Réponds ou bois 3.
+{a}, mime ton visage pendant l’orgasme. Réponds ou bois 3.
+{a}, gémis comme tu le fais en vrai. Réponds ou bois 3.
+{a}, chuchote à {b} la phrase la plus chaude que tu connaisses, si {b} est d’accord. Réponds ou bois 3.`));
+cartes["Question"].push(...L(`{a}, quelle est la pire chose que tu aies faite à un ex ? Réponds ou bois 3.
+{a}, quel secret n’as-tu jamais dit à personne ici ? Réponds ou bois 3.
+{a}, quelle personne d’ici supportes-tu le moins quand elle parle ? Réponds ou bois 3.
+{a}, qui d’ici virerais-tu du groupe si tu devais choisir ? Réponds ou bois 3.
+{a}, qui d’ici finira le plus mal, et pourquoi ? Réponds ou bois 3.
+{a}, dis à {b} son plus gros défaut, sans filtre. Réponds ou bois 3.
+{a}, qu’est-ce qui t’énerve le plus chez {b} ? Réponds ou bois 3.
+{a}, as-tu déjà été jaloux de quelqu’un ici ? De quoi ? Réponds ou bois 3.
+{a}, quel pote d’ici as-tu déjà laissé tomber en mentant ? Réponds ou bois 3.
+{a}, quelle est la chose la plus égoïste que tu aies faite ? Réponds ou bois 3.
+{a}, as-tu déjà volé quelque chose ? Raconte. Réponds ou bois 3.
+{a}, quelle rumeur as-tu lancée ou relayée ? Réponds ou bois 3.
+{a}, de qui ici as-tu déjà critiqué le couple ? Réponds ou bois 3.
+{a}, quel ex d’un pote trouvais-tu trop bien pour lui ? Réponds ou bois 3.
+{a}, qui ici a selon toi la vie la plus ratée en amour ? Réponds ou bois 3.
+{a}, quelle est ta plus grosse honte en soirée ? Réponds ou bois 3.
+{a}, montre la dernière photo que tu as supprimée ou raconte-la. Réponds ou bois 3.
+{a}, lis ton dernier message envoyé à un ex. Réponds ou bois 3.
+{a}, qui ici ne prêterais-tu jamais d’argent ? Réponds ou bois 3.
+{a}, quelle vérité blessante penses-tu sur {b} ? Réponds ou bois 3.
+{a}, as-tu déjà espionné le profil de quelqu’un avec un faux compte ? Réponds ou bois 3.
+{a}, quelle est la pire raison pour laquelle tu as quitté quelqu’un ? Réponds ou bois 3.
+{a}, as-tu déjà dragué deux personnes le même soir ? Détaille. Réponds ou bois 3.
+{a}, quel avis sur un pote d’ici gardes-tu pour toi depuis des mois ? Réponds ou bois 3.`));
+cartes["Je n’ai jamais"].push(...L(`Levez la main si vous avez déjà couché avec quelqu’un dont vous ne vouliez pas qu’on le sache. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà eu un plan à trois. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà envoyé une photo intime à la mauvaise personne. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà été surpris en train de vous faire plaisir. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà couché avec l’ex d’un ami. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà couché avec quelqu’un en couple. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà eu envie de quelqu’un pendant que vous étiez avec un autre. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà pensé à quelqu’un d’autre pendant l’acte. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà fait l’amour au travail. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà couché dans des toilettes. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà filmé une scène intime à deux. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà utilisé un sextoy à deux. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà embrassé quelqu’un du même sexe. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà fait un strip-tease à quelqu’un. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà couché pour oublier un ex. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà fini la nuit avec quelqu’un sans le trouver attirant. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà fait semblant d’être amoureux pour coucher. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà eu une relation secrète. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà menti pour éviter de coucher. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà regretté au réveil au point de partir en douce. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà fantasmé sur un voisin ou une voisine. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà sexté pendant un repas de famille. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà créé un faux compte pour espionner quelqu’un. Mains levées : 2 gorgées.
+Levez la main si vous avez déjà lu des messages qui ne vous étaient pas destinés. Mains levées : 2 gorgées.`));
+cartes["Dénonce"].push(...L(`Qui a le pire caractère au réveil ? L’élu boit 3.
+Qui est le plus hypocrite avec sa belle-famille ? L’élu boit 3.
+Qui a la pire réputation ? L’élu boit 3.
+Qui ment le plus sur son salaire ? L’élu boit 3.
+Qui est le plus gros mytho ? L’élu boit 3.
+Qui ferait le pire parent ? L’élu boit 3.
+Qui finirait seul à 50 ans ? L’élu boit 3.
+Qui est le plus collant en amour ? L’élu boit 3.
+Qui est le plus froid après avoir couché ? L’élu boit 3.
+Qui enchaîne les mauvais choix amoureux ? L’élu boit 3.
+Qui se remettrait avec quelqu’un qui l’a trompé ? L’élu boit 3.
+Qui drague même en couple ? L’élu boit 3.
+Qui garde ses ex sous le coude ? L’élu boit 3.
+Qui a une liste de ses conquêtes ? L’élu boit 3.
+Qui compare ses partenaires entre eux ? L’élu boit 3.
+Qui a déjà pleuré après l’amour ? L’élu boit 3.
+Qui s’endort juste après ? L’élu boit 3.
+Qui est le plus coincé au lit malgré ses grands discours ? L’élu boit 3.
+Qui est le plus soumis en privé ? L’élu boit 3.
+Qui est le plus dominateur en privé ? L’élu boit 3.
+Qui a le plus de sextoys ? L’élu boit 3.
+Qui regarde le plus de porno ? L’élu boit 3.
+Qui tenterait l’échangisme ? L’élu boit 3.
+Qui coucherait dans les toilettes d’un mariage ? L’élu boit 3.
+Qui a déjà couché avec deux personnes le même jour ? L’élu boit 3.
+Qui est incapable de rester célibataire ? L’élu boit 3.
+Qui choisit toujours les pires partenaires ? L’élu boit 3.
+Qui a le plus gros ego pour le moins de raisons ? L’élu boit 3.
+Qui est le plus envieux ? L’élu boit 3.
+Qui se réjouit du malheur des autres ? L’élu boit 3.
+Qui fait le plus de drames pour rien ? L’élu boit 3.
+Qui a toujours une excuse pour ne pas payer ? L’élu boit 3.
+Qui coupe le plus la parole ? L’élu boit 3.
+Qui se victimise le plus ? L’élu boit 3.
+Qui ne reconnaît jamais ses torts ? L’élu boit 3.
+Qui est le plus susceptible de finir en after douteux ? L’élu boit 3.
+Qui ramènerait un inconnu chez un pote ? L’élu boit 3.
+Qui vomirait sur quelqu’un ce soir ? L’élu boit 3.
+Qui enverrait un message honteux à son patron ? L’élu boit 3.
+Qui a les messages privés les plus sales ? L’élu boit 3.
+Qui mentirait pour couvrir un pote infidèle ? L’élu boit 3.
+Qui balancerait un pote infidèle ? L’élu boit 3.
+Qui a le plus de regrets sexuels ? L’élu boit 3.
+Qui est le plus bruyant quand il raconte sa vie intime ? L’élu boit 3.
+Qui serait le plus nul comme escort ? L’élu boit 3.
+Qui a le plus de succès, sans qu’on comprenne pourquoi ? L’élu boit 3.
+Qui a le moins de succès, et on comprend pourquoi ? L’élu boit 3.
+Qui embrasse sûrement le plus mal ? L’élu boit 3.
+Qui a les pires techniques de drague ? L’élu boit 3.
+Qui se ferait piéger par un faux profil ? L’élu boit 3.
+Qui a déjà stalké toute la famille de son crush ? L’élu boit 3.
+Qui est le plus obsédé par son ex ? L’élu boit 3.
+Qui abuserait d’un passe-droit sans aucune honte ? L’élu boit 3.
+Qui triche le plus aux jeux ? L’élu boit 3.
+Qui oublie ses amis quand ils vont mal ? L’élu boit 3.
+Qui parle le plus de lui ? L’élu boit 3.
+Qui juge le plus la vie sexuelle des autres ? L’élu boit 3.
+Qui fait le prude mais cache bien son jeu ? L’élu boit 3.
+Qui coucherait le premier soir en jurant que non ? L’élu boit 3.
+Qui a la pire chambre pour ramener quelqu’un ? L’élu boit 3.
+Qui porte les pires sous-vêtements ? L’élu boit 3.
+Qui a déjà remis un caleçon ou une culotte de la veille ? L’élu boit 3.
+Qui se lave le moins ? L’élu boit 3.
+Qui pète au lit sans complexe ? L’élu boit 3.
+Qui aurait le plus de mal à faire un test de fidélité honnête ? L’élu boit 3.
+Qui craquerait pour un parent d’ami ? L’élu boit 3.
+Qui finirait la nuit avec un ex du groupe ? L’élu boit 3.
+Qui sera le premier à divorcer ? L’élu boit 3.
+Qui se marierait pour l’argent ? L’élu boit 3.
+Qui a le cœur le plus sec ? L’élu boit 3.
+Qui a le plus de potentiel pour un scandale ? L’élu boit 3.
+Qui supprime le plus son historique ? L’élu boit 3.
+Qui cache une relation en ce moment ? L’élu boit 3.
+Qui a déjà fait un test de grossesse ou IST en panique ? L’élu boit 3.
+Qui a déjà eu un rapport raté mémorable ? L’élu boit 3.
+Qui demanderait une note après l’amour ? L’élu boit 3.
+Qui ferait semblant de dormir pour éviter un deuxième round ? L’élu boit 3.
+Qui a le plus de chances de coucher ce mois-ci ? L’élu boit 3.
+Qui a le moins de chances de coucher cette année ? L’élu boit 3.
+Qui tomberait amoureux d’un plan cul ? L’élu boit 3.
+Qui briserait un couple sans remords ? L’élu boit 3.
+Qui est le plus dangereux avec un téléphone et de l’alcool ? L’élu boit 3.
+Qui a la langue la plus venimeuse ? L’élu boit 3.
+Qui sourit devant toi et t’assassine après ? L’élu boit 3.
+Qui serait le premier à abandonner un pote en galère ? L’élu boit 3.
+Qui ne changera jamais, et c’est grave ? L’élu boit 3.
+Qui mérite le plus de boire maintenant ? L’élu boit 3.
+Qui a le passé le plus louche en amour ? L’élu boit 3.
+Qui a le plus gros appétit sexuel ? L’élu boit 3.
+Qui est le plus timide une fois les lumières éteintes ? L’élu boit 3.
+Qui assume le moins ses envies ? L’élu boit 3.
+Qui ferait le plus de dégâts en racontant tout ce qu’il sait ? L’élu boit 3.
+Qui a le plus de choses à se faire pardonner ? L’élu boit 3.`));
+cartes["Coquin"].push(...L(`{a}, quel a été ton rapport le plus rapide ? Réponds ou bois 3.
+{a}, quelle position détestes-tu ? Réponds ou bois 3.
+{a}, devant, derrière, dessus : classe-les. Réponds ou bois 3.
+{a}, aimes-tu mordre ou être mordu ? Réponds ou bois 3.
+{a}, quel suçon ou quelle marque as-tu dû cacher ? Réponds ou bois 3.
+{a}, as-tu déjà fait l’amour en étant malade de rire ou d’alcool ? Raconte. Réponds ou bois 3.
+{a}, quel bruit gênant est déjà sorti pendant l’acte ? Réponds ou bois 3.
+{a}, préservatif : quel est ton pire raté ? Réponds ou bois 3.
+{a}, as-tu déjà eu une grosse frayeur après un rapport ? Réponds ou bois 3.
+{a}, quel est ton meilleur souvenir sous la douche ? Réponds ou bois 3.
+{a}, as-tu déjà fait ça sur une table ? Laquelle ? Réponds ou bois 3.
+{a}, quel meuble as-tu déjà abîmé ? Réponds ou bois 3.
+{a}, les voisins se sont-ils déjà plaints ? Réponds ou bois 3.
+{a}, quelle excuse sors-tu quand tu n’as pas envie ? Réponds ou bois 3.
+{a}, quelle excuse sors-tu pour partir après ? Réponds ou bois 3.
+{a}, as-tu déjà demandé à quelqu’un de rentrer chez lui juste après ? Réponds ou bois 3.
+{a}, qu’est-ce qui te coupe l’envie instantanément ? Réponds ou bois 3.
+{a}, quelle odeur t’excite ? Réponds ou bois 3.
+{a}, quelle voix ou quel accent te fait fondre ? Réponds ou bois 3.
+{a}, as-tu déjà eu envie d’un prof ou d’un chef à l’âge adulte ? Réponds ou bois 3.
+{a}, quel fantasme as-tu réalisé et trouvé nul ? Réponds ou bois 3.
+{a}, quel fantasme as-tu réalisé et adoré ? Réponds ou bois 3.
+{a}, quelle est ta limite absolue ? Réponds ou bois 3.
+{a}, as-tu déjà utilisé un mot de sécurité ? Réponds ou bois 3.
+{a}, les pieds : dégoût ou intérêt ? Réponds ou bois 3.
+{a}, lécher ou sucer les doigts : oui ou non ? Réponds ou bois 3.
+{a}, as-tu déjà joui trop vite et fait quoi après ? Réponds ou bois 3.
+{a}, as-tu déjà été incapable de finir ? Réponds ou bois 3.
+{a}, combien de préliminaires te faut-il ? Réponds ou bois 3.
+{a}, quelle est ta technique secrète avec la langue ? Réponds ou bois 3.
+{a}, quelle est ta technique secrète avec les mains ? Réponds ou bois 3.
+{a}, avale ta fierté : qu’est-ce que tu fais mal au lit ? Réponds ou bois 3.
+{a}, qu’as-tu appris d’un porno qui a été un échec ? Réponds ou bois 3.
+{a}, as-tu déjà envoyé un vocal chaud ? Décris-le. Réponds ou bois 3.
+{a}, quelle photo de toi ferait le plus rougir ? Décris-la. Réponds ou bois 3.
+{a}, quel emoji utilises-tu pour chauffer quelqu’un ? Réponds ou bois 3.
+{a}, as-tu déjà sexté au travail ? Réponds ou bois 3.
+{a}, quel est ton pire plan d’application de rencontre ? Réponds ou bois 3.
+{a}, as-tu déjà couché avec quelqu’un sans connaître son prénom ? Réponds ou bois 3.
+{a}, as-tu déjà revu quelqu’un uniquement pour le sexe ? Réponds ou bois 3.
+{a}, préfères-tu une soirée torride ou dix moyennes ? Réponds ou bois 3.
+{a}, quelle personne d’ici serait la plus surprenante au lit ? Réponds ou bois 3.
+{a}, avec qui d’ici formerais-tu un trio, en théorie ? Réponds ou bois 3.
+{a}, qui d’ici embrasse le mieux, d’après toi ? Réponds ou bois 3.
+{a}, quelle tenue voudrais-tu voir sur {b} ? Réponds ou bois 3.
+{a}, donne une note sur 10 au sex-appeal de {b}. Réponds ou bois 3.
+{a}, quel surnom sexuel donnerais-tu à {b} ? Réponds ou bois 3.
+{a}, quel serait le titre du film porno de ta vie ? Réponds ou bois 3.
+{a}, quel serait le titre de celui de {b} ? Réponds ou bois 3.
+{a}, quelle chanson résume ta façon de faire l’amour ? Réponds ou bois 3.
+{a}, raconte ton meilleur souvenir sexuel en trois mots, puis explique. Réponds ou bois 3.
+{a}, quel est le truc le plus sale qu’on t’ait demandé ? Réponds ou bois 3.
+{a}, qu’as-tu accepté une fois et plus jamais ? Réponds ou bois 3.
+{a}, qu’aimerais-tu qu’on ose te faire ? Réponds ou bois 3.
+{a}, as-tu déjà fait le premier pas de façon très crue ? Comment ? Réponds ou bois 3.
+{a}, quel est ton avis sur les glaçons, l’huile ou la chantilly ? Réponds ou bois 3.
+{a}, as-tu déjà pratiqué le 69 ? Ton verdict. Réponds ou bois 3.
+{a}, combien de temps tiens-tu sans te toucher ? Réponds ou bois 3.
+{a}, où as-tu déjà eu envie de le faire pendant cette soirée ? Réponds ou bois 3.
+{a}, as-tu déjà fait ça dehors ? Décris la catastrophe ou l’exploit. Réponds ou bois 3.
+{a}, matelas, sol, canapé ou mur : ton préféré ? Réponds ou bois 3.
+{a}, as-tu déjà simulé par téléphone ou par message ? Réponds ou bois 3.
+{a}, quelle est la dernière pensée cochonne que tu as eue ? Réponds ou bois 3.
+{a}, embrasse le dos de ta main comme tu embrasses vraiment. Réponds ou bois 3.
+{a}, mime ta position favorite, seul et habillé. Réponds ou bois 3.
+{a}, dis ta meilleure phrase cochonne sans rire. Réponds ou bois 3.
+{a}, fais le bruit que fait ton lit dans tes meilleurs soirs. Réponds ou bois 3.
+{a}, quel détail de ta vie intime tes potes ignorent encore ? Réponds ou bois 3.
+{a}, quel était ton dernier rêve érotique ? Réponds ou bois 3.
+{a}, qui d’ici est déjà apparu dans un rêve chaud ? Réponds ou bois 3.
+{a}, sur quoi mens-tu quand on parle de sexe ? Réponds ou bois 3.
+{a}, quelle est ta plus longue période d’abstinence subie et comment l’as-tu vécue ? Réponds ou bois 3.
+{a}, as-tu déjà eu deux partenaires réguliers en même temps ? Réponds ou bois 3.
+{a}, quel achat intime caches-tu chez toi, et où ? Réponds ou bois 3.
+{a}, que trouverait-on de pire dans ta table de nuit ? Réponds ou bois 3.
+{a}, quelle est ta plus grosse envie du moment ? Réponds ou bois 3.
+{a}, avec ou sans sentiments : où est-ce meilleur, et pourquoi ? Réponds ou bois 3.
+{a}, as-tu déjà été le secret de quelqu’un ? Réponds ou bois 3.
+{a}, quel compliment intime t’a le plus marqué ? Réponds ou bois 3.
+{a}, quelle remarque au lit t’a le plus vexé ? Réponds ou bois 3.
+{a}, quelle célébrité laisserais-tu tout te faire ? Réponds ou bois 3.
+{a}, as-tu déjà utilisé un prénom inventé pour un coup d’un soir ? Réponds ou bois 3.
+{a}, quel partenaire voudrais-tu effacer de ton passé, et pourquoi ? Réponds ou bois 3.
+{a}, quelle est la chose la plus folle que tu ferais ce soir avec un partenaire consentant ? Réponds ou bois 3.
+{a}, en un mot, comment t’a décrit ton dernier partenaire, selon toi ? Réponds ou bois 3.
+{a}, qui d’ici aurait besoin de cours, et sur quoi ? Réponds ou bois 3.
+{a}, à qui d’ici demanderais-tu des conseils au lit ? Réponds ou bois 3.
+{a}, quel est ton tarif, si tu en avais un pour une nuit ? Réponds ou bois 3.`));
+cartes["Question"].push(...L(`{a}, quelle est la chose la plus méchante que tu aies pensée ce soir ? Réponds ou bois 3.
+{a}, qui d’ici a le moins d’avenir avec son ou sa partenaire ? Réponds ou bois 3.
+{a}, quelle amitié ici te semble fausse ? Réponds ou bois 3.
+{a}, quel pote d’ici as-tu déjà eu envie de rayer de ta vie ? Réponds ou bois 3.
+{a}, qu’est-ce que personne n’ose dire à {b} ? Réponds ou bois 3.
+{a}, quel est ton plus gros regret envers quelqu’un ici ? Réponds ou bois 3.
+{a}, as-tu déjà fait exprès de rendre un ex jaloux ? Comment ? Réponds ou bois 3.
+{a}, quel est le texto le plus cruel que tu aies envoyé ? Réponds ou bois 3.
+{a}, quelle est la pire chose qu’on a dite sur toi, et avait-on raison ? Réponds ou bois 3.
+{a}, combien as-tu sur ton compte, à la louche ? Réponds ou bois 3.
+{a}, quelle dépense cacherais-tu à tout le monde ? Réponds ou bois 3.
+{a}, quel mensonge tiens-tu encore aujourd’hui ? Réponds ou bois 3.
+{a}, de quoi as-tu le plus honte physiquement ? Réponds ou bois 3.
+{a}, qui ici a le plus profité de toi ? Réponds ou bois 3.
+{a}, de qui ici as-tu profité ? Réponds ou bois 3.
+{a}, quelle invitation d’un pote as-tu esquivée avec un faux motif ? Réponds ou bois 3.
+{a}, qui d’ici n’inviterais-tu pas à ton mariage ? Réponds ou bois 3.
+{a}, quel couple que tu connais devrait se séparer ? Réponds ou bois 3.
+{a}, qu’as-tu déjà fait en soirée que tu nies encore ? Réponds ou bois 3.
+{a}, quelle est la chose la plus sale chez toi en ce moment ? Réponds ou bois 3.
+{a}, quel est le pire truc que tu aies fait ivre ? Réponds ou bois 3.
+{a}, à qui dois-tu des excuses, et pour quoi ? Réponds ou bois 3.
+{a}, quelle capture d’écran de ta messagerie te détruirait ? Réponds ou bois 3.
+{a}, quel défaut de {b} imites-tu quand il n’est pas là ? Réponds ou bois 3.`));
+cartes["Je n’ai jamais"].push(...L(`Levez la main si c’est vrai : « J’ai déjà eu un fantasme sur mon coach de sport ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà couché sur le canapé d’un pote ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà envoyé une photo coquine depuis les toilettes du travail ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà fait l’amour pendant qu’un colocataire entendait tout ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà été jaloux de la vie sexuelle d’un pote présent ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà dragué uniquement pour me faire payer des verres ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà embrassé deux personnes dans la même soirée ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà couché avec quelqu’un pour rendre un ex jaloux ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà menti en disant que j’étais célibataire ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà caché une personne chez moi ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà oublié mes sous-vêtements chez quelqu’un ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà rêvé de recoucher avec un ex détesté ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà cherché mon ex avec un faux compte ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà souhaité la rupture d’un couple d’amis ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà critiqué le physique d’un partenaire dans son dos ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà raconté les détails intimes d’un partenaire à un pote ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà fait durer un rapport en m’ennuyant à mourir ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà pensé qu’un pote ici était trop bon au lit pour son partenaire ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà eu une érection ou une envie au pire moment possible ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà utilisé la brosse à dents ou la serviette de quelqu’un après une nuit ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà fui un lit avant que l’autre se réveille ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà eu honte de présenter un partenaire à mes potes ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà accepté un rencard juste pour le repas ». Mains levées : 2 gorgées.
+Levez la main si c’est vrai : « J’ai déjà été amoureux de quelqu’un présent ici ». Mains levées : 2 gorgées.`));
+jauges.push(...L(`infidèle
+hypocrite
+menteur
+toxique en couple
+nul au lit
+pervers
+bruyant au lit
+rapide au lit
+dominateur
+soumis
+frustré sexuellement
+charo désespéré
+égoïste au lit
+bon pour embrasser
+accro au porno
+porté sur les nudes
+capable de coucher avec un ex
+capable de piquer le crush d’un pote
+langue de vipère
+profiteur
+lâche dans les ruptures
+possessif
+exhibitionniste
+voyeur
+coincé
+expérimenté au lit
+mauvais en préliminaires
+attirant physiquement
+sale dans ses habitudes
+imbu de sa personne
+faux cul
+jaloux des autres
+facile à pécho
+difficile à satisfaire
+prêt à un plan à trois
+du genre à fouiller un téléphone
+susceptible de tromper en vacances
+doué pour mentir à son partenaire
+accro à son ex
+lourd quand il a bu
+bon à marier
+insupportable au réveil
+radin en amour
+fleur bleue en secret
+cochon en privé
+dangereux pour un couple`));
+tueur.push(...L(`Fais dire « sexe » à {b}.
+Fais dire « nu » à {b}.
+Fais dire « position » à {b}.
+Fais dire « ex » à {b}.
+Fais parler de sa dernière nuit à {b}.
+Fais avouer un crush à {b}.
+Fais dire du mal de quelqu’un à {b}.
+Fais critiquer son ex à {b}.
+Fais montrer une photo de son ex par {b}.
+Fais dire « grosse » ou « petite » à {b}.
+Fais dire « au lit » à {b}.
+Fais dire un gros mot à {b}.
+Fais gémir, même pour imiter un bruit, {b}.
+Fais mimer un bisou par {b}.
+Fais dire « j’ai envie » à {b}.
+Fais parler de porno à {b}.
+Fais dire « tu me plais » à {b}.
+Fais raconter une honte à {b}.
+Fais dire « trompé » à {b}.
+Fais faire un clin d’œil par {b}.
+Fais tirer la langue à {b}.
+Fais mordre sa lèvre à {b}.
+Fais dire « chaud » à {b}.
+Fais dire « bourré » à {b}.
+Fais demander « avec qui ? » à {b}.
+Fais donner le prénom d’un ancien flirt par {b}.
+Fais parler d’argent à {b}.
+Fais jurer « sur ma vie » à {b}.
+Fais dire « capote » à {b}.
+Fais dire « dur » à {b}.
+Fais dire « mouillé » à {b}.
+Fais imiter un animal à {b}.
+Fais enlever une chaussure à {b}.
+Fais regarder ton entrejambe par accident {b}.
+Fais dire « embrasse » à {b}.
+Fais parler de ses fesses à {b}.
+Fais dire « célibataire » à {b}.
+Fais complimenter ton corps par {b}.
+Fais dire « arrête » en riant à {b}.
+Fais avouer une jalousie à {b}.
+Fais dire « menteur » à {b}.
+Fais raconter un rêve à {b}.
+Fais dire « doigt » à {b}.
+Fais dire « langue » à {b}.
+Fais répéter une phrase coquine à {b}.
+Fais ouvrir son appli de rencontre ou ses messages par {b}.
+Fais dire « vas-y » à {b}.
+Fais chanter une chanson d’amour à {b}.
+Fais dire « nuit » à {b}.
+Fais secouer les hanches à {b}.`));
+cartes["Catégorie"].push(...L(`À partir de {a} : des positions du Kamasutra ou leurs surnoms. Le premier qui bloque boit 3.
+À partir de {a} : des synonymes de masturbation. Le premier qui bloque boit 3.
+À partir de {a} : des synonymes de fellation. Le premier qui bloque boit 3.
+À partir de {a} : des mots pour les seins. Le premier qui bloque boit 3.
+À partir de {a} : des mots pour les fesses. Le premier qui bloque boit 3.
+À partir de {a} : des lieux insolites pour coucher. Le premier qui bloque boit 3.
+À partir de {a} : des accessoires de sex-shop. Le premier qui bloque boit 3.
+À partir de {a} : des fantasmes. Le premier qui bloque boit 3.
+À partir de {a} : des choses qu’un ex pourrait te reprocher. Le premier qui bloque boit 3.
+À partir de {a} : des raisons de finir une nuit tôt. Le premier qui bloque boit 3.
+À partir de {a} : des phrases dites juste après l’amour. Le premier qui bloque boit 3.
+À partir de {a} : des pires phrases de rupture. Le premier qui bloque boit 3.
+À partir de {a} : des red flags au premier rencard. Le premier qui bloque boit 3.
+À partir de {a} : des pratiques au lit. Le premier qui bloque boit 3.
+À partir de {a} : des choses qu’on fait en préliminaires. Le premier qui bloque boit 3.
+À partir de {a} : des excuses d’infidèle. Le premier qui bloque boit 3.
+À partir de {a} : des choses qu’on cache dans son téléphone. Le premier qui bloque boit 3.
+À partir de {a} : des surnoms ridicules de couple. Le premier qui bloque boit 3.
+À partir de {a} : des aliments en forme suggestive. Le premier qui bloque boit 3.
+À partir de {a} : des métiers qui font fantasmer. Le premier qui bloque boit 3.
+À partir de {a} : des célébrités très chaudes. Le premier qui bloque boit 3.
+À partir de {a} : des MST ou IST. Le premier qui bloque boit 3.
+À partir de {a} : des moyens de contraception. Le premier qui bloque boit 3.
+À partir de {a} : des chansons pour faire l’amour. Le premier qui bloque boit 3.
+À partir de {a} : des cocktails au nom coquin. Le premier qui bloque boit 3.
+À partir de {a} : des défauts d’un coup d’un soir. Le premier qui bloque boit 3.
+À partir de {a} : des signes qu’on plaît. Le premier qui bloque boit 3.
+À partir de {a} : des raisons de rougir. Le premier qui bloque boit 3.
+À partir de {a} : des bruits du corps gênants. Le premier qui bloque boit 3.
+À partir de {a} : des mots d’argot pour l’acte. Le premier qui bloque boit 3.`));
+cartes["Duel"].push(...L(`{a} contre {b} : le meilleur faux orgasme, le groupe vote. Le perdant boit 3.
+{a} contre {b} : la meilleure phrase cochonne, le groupe vote. Le perdant boit 3.
+{a} contre {b} : regard sensuel les yeux dans les yeux. Le premier qui rit boit 3.
+{a} contre {b} : citez des positions à tour de rôle. Le premier qui sèche boit 3.
+{a} contre {b} : balancez chacun un dossier sur l’autre. Le moins honteux boit 3.
+{a} contre {b} : le pire surnom coquin pour l’autre, au vote. Le perdant boit 3.
+{a} contre {b} : mangez du regard une banane imaginaire. Le premier qui rit boit 3.
+{a} contre {b} : le gémissement le plus crédible gagne. Le perdant boit 3.
+{a} contre {b} : devinez le body count de l’autre. Le plus loin boit 3.
+{a} contre {b} : devinez la position préférée de l’autre. Si c’est raté, les deux boivent 2.
+{a} contre {b} : le meilleur strip-tease de chaussette. Le perdant boit 3.
+{a} contre {b} : dites « six saucisses sèches » cinq fois vite. La première erreur boit 3.
+{a} contre {b} : la meilleure drague sur une chaise. Le perdant boit 3.
+{a} contre {b} : mimez une position chacun, seuls. Le groupe vote le pire, qui boit 3.
+{a} contre {b} : complimentez le corps de l’autre à tour de rôle. Le premier qui rit boit 3.
+{a} contre {b} : insultez-vous gentiment. Le premier qui sèche boit 3.
+{a} contre {b} : citez des zones érogènes à tour de rôle. Le premier qui sèche boit 3.
+{a} contre {b} : le pire message à un ex, inventé. Le groupe vote, le perdant boit 3.
+{a} contre {b} : qui a le plus gros dossier photo ? Le groupe juge sur récit, l’autre boit 3.
+{a} contre {b} : dites « je te veux » sérieusement. Le premier qui craque boit 3.
+{a} contre {b} : devinez la dernière fois de l’autre. Le plus loin boit 3.
+{a} contre {b} : le meilleur cri de jouissance d’animal. Le perdant boit 2.
+{a} contre {b} : racontez votre pire nuit. La moins catastrophique boit 3.
+{a} contre {b} : tirez la langue le plus longtemps sans rire. Le perdant boit 2.
+{a} contre {b} : le baiser sur sa propre main le plus passionné. Le perdant boit 3.
+{a} contre {b} : citez des sextoys. Le premier qui sèche boit 3.
+{a} contre {b} : la meilleure excuse d’infidèle. Le groupe vote, l’autre boit 3.
+{a} contre {b} : devinez le plus gros fantasme de l’autre. Raté : vous buvez 2 chacun.
+{a} contre {b} : la pire imitation de l’autre en pleine drague. Le moins ressemblant boit 3.
+{a} contre {b} : pierre, feuille, ciseaux : le perdant répond à une question cochonne du gagnant ou boit 4.`));
+mots.push(...`CAPOTE|Coquin|latex,protection,pénis,enfiler,sexe
+ORGASME|Coquin|jouir,plaisir,sexe,simuler,crier
+NUDE|Coquin|photo,nu,envoyer,téléphone,corps
+SEXTOY|Coquin|vibrer,plaisir,jouet,sex-shop,pile
+LEVRETTE|Coquin|position,derrière,quatre pattes,chien,sexe
+FELLATION|Coquin|bouche,sucer,pénis,pipe,oral
+CUNNILINGUS|Coquin|langue,lécher,vulve,oral,femme
+MASTURBATION|Coquin|seul,main,plaisir,porno,branler
+PORNO|Coquin|film,sexe,vidéo,adulte,regarder
+STRIP-TEASE|Coquin|enlever,vêtements,danse,nu,barre
+PRÉLIMINAIRES|Coquin|avant,caresses,sexe,chauffer,bisous
+PLAN À TROIS|Coquin|trio,couple,sexe,personnes,fantasme
+MENOTTES|Coquin|police,attacher,poignets,lit,clé
+FESSÉE|Coquin|fesses,taper,main,rouge,claque
+SUÇON|Coquin|cou,marque,bouche,cacher,bleu
+INFIDÉLITÉ|Coquin|tromper,couple,amant,mentir,secret
+PANNE|Coquin|érection,molle,sexe,honte,fatigue
+LUBRIFIANT|Coquin|gel,glisser,sec,sexe,tube
+PRÉSERVATIF FÉMININ|Coquin|protection,latex,femme,insérer,sexe
+KAMASUTRA|Coquin|livre,positions,Inde,sexe,souple
+CHARO|Coquin|draguer,filles,garçons,lourd,soirée
+TINDER|Coquin|appli,rencontre,swiper,match,profil
+EX|Coquin|ancien,couple,rupture,rappeler,passé
+SEXTO|Coquin|message,coquin,téléphone,envoyer,chaud
+TANGA|Coquin|sous-vêtement,fesses,string,culotte,dentelle
+STRING|Coquin|ficelle,fesses,culotte,maillot,sous-vêtement
+EXHIBITIONNISTE|Coquin|montrer,nu,public,manteau,regarder
+VOYEUR|Coquin|regarder,cacher,fenêtre,mater,jumelles
+AMANT|Coquin|tromper,maîtresse,secret,couple,placard
+DOMINATION|Coquin|soumis,fouet,ordre,maître,cuir
+TÉTON|Coquin|sein,poitrine,pointe,pincer,torse
+TESTICULES|Coquin|boules,couilles,homme,bourses,coup
+CLITORIS|Coquin|femme,plaisir,bouton,vulve,trouver
+ÉJACULATION|Coquin|sperme,jouir,précoce,homme,finir
+SODOMIE|Coquin|anal,fesses,derrière,lubrifiant,sexe
+COUP D’UN SOIR|Coquin|nuit,inconnu,matin,sexe,partir
+RÂTEAU|Coquin|refus,draguer,non,honte,jardin
+NUIT DE NOCES|Coquin|mariage,hôtel,couple,sexe,robe
+ÉCHANGISME|Coquin|couple,club,partenaire,libertin,partager
+ROULER UNE PELLE|Coquin|langue,embrasser,bouche,bisou,baiser`.split("\n").map(x=>x.split("|")));
+const $=id=>document.getElementById(id);
+let noms=[],paquets={},depuis=0;
+const mel=l=>{for(let i=l.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[l[i],l[j]]=[l[j],l[i]]}return l};
+const pioche=(k,l)=>(paquets[k]?.length?paquets[k]:paquets[k]=mel([...l])).pop();
+function ecran(t,x,c,boutons){
+ clearTimeout(minuteur);clearInterval(tic);
+ $("type").textContent=t;$("text").textContent=x;$("card").style.background=c;
+ sauver();
+ $("actions").replaceChildren(...boutons.map(([n,f],i)=>{const b=document.createElement("button");b.textContent=n;b.onclick=f;if(!i)b.className="go";return b}));
+}
+const suite=["Carte suivante",()=>suivant()];
+const remplir=x=>{const [a,b]=mel([...noms]);return x.replace(/\{a\}/g,a).replace(/\{b\}/g,b)};
+function carte(){
+ missions.forEach(x=>x.r--);
+ const types=Object.keys(cartes),t=pioche("types",types.flatMap(k=>Array(k==="Dénonce"||k==="Coquin"?11:Math.min(cartes[k].length,5)).fill(k)));
+ if(perso.length&&Math.random()<.25){const p=perso.splice(Math.random()*perso.length|0,1)[0];ecran("Question secrète",p,"#3b0a45",[suite]);return}
+ let x=remplir(pioche(t,cartes[t]));
+ if(t==="Règle"){
+  const r={t:x,fin:Date.now()+180000};
+  if(x.includes("choisit")||x.includes("invente")){
+   const c=document.createElement("input");c.placeholder="Écris la règle ici";
+   ecran(t,x,"#8b1fa9",[["Lancer 3 minutes",()=>{if(c.value.trim())r.t=x.split(/ (choisit|invente)/)[0]+" : "+c.value.trim();r.fin=Date.now()+180000;regles.push(r);suivant()}]]);
+   $("actions").prepend(c);return}
+  regles.push(r);afficher();
+ }
+ if(t==="Devine le film"){const [e,r]=x.split("\n");ecran(t,e+"\nLe premier qui trouve distribue 2 gorgées.","#8a2d7a",[["Voir la réponse",()=>ecran(t,r.slice(1,-1),"#8a2d7a",[suite])]]);return}
+ ecran(t,x,{"Question":"#6a22d9","Coquin":"#d6006c","Dénonce":"#c2410c","Je n’ai jamais":"#00766c","Catégorie":"#2440d8","Duel":"#c1121f","Règle":"#8b1fa9","Pause":"#0369a1"}[t],[suite]);
+}
+function equipes(){
+ const m=mel([...noms]),A=m.slice(0,Math.ceil(m.length/2)),B=m.slice(A.length),s=[0,0];let i=0;
+ const t="Quiz par équipes",c="#08735f";
+ function question(){
+  if(i===5){ecran(t,`Équipe A ${s[0]} – ${s[1]} équipe B\n`+(s[0]===s[1]?"Égalité : tout le monde boit 1.":`L’équipe ${s[0]<s[1]?"A":"B"} boit 3.`),c,[suite]);return}
+  let [q,r]=i%2?pioche("chiffres",chiffres):pioche("quiz",quiz);if(i%2)q+="\nChaque équipe annonce un chiffre, le plus proche gagne.";
+  const point=n=>()=>{if(n>=0)s[n]++;i++;question()};
+  ecran(`${t}, ${i+1} sur 5`,q,c,[["Voir la réponse",()=>ecran(t,r,c,[["Point équipe A",point(0)],["Point équipe B",point(1)],["Personne",point(-1)]])]]);
+ }
+ ecran(t,`Équipe A : ${A.join(", ")}\nÉquipe B : ${B.join(", ")}`,c,[["Commencer les 5 questions",question]]);
+}
+let missions=[];
+function killer(){
+ const [a,b]=mel([...noms]),t="Le tueur",c="#7a1020",m=pioche("tueur",tueur).replace("{b}",b);
+ ecran(t,`${a}, viens lire. Les autres, ne regardez pas l’écran.`,c,[["Dévoiler ma mission",()=>ecran(t,m+"\nTu as 10 cartes, discrètement.",c,[["Cacher et continuer",()=>{missions.push({a,b,m,r:10});suivant()}]])]]);
+}
+function verdict({a,b,m}){
+ const t="Fin du tueur",c="#7a1020",fin=x=>()=>ecran(t,x,c,[suite]);
+ ecran(t,`Fin du tueur pour ${a} !\nSa mission : ${m}\nRéussie ?`,c,[["Oui",fin(`Bien joué ${a} ! ${b} boit 3.`)],["Non",fin(`Raté ! ${a} boit 3.`)]]);
+}
+function telephone(){ecran("Sortez vos téléphones",pioche("tel",tel)+"\nLe perdant boit 3.","#4b2a9a",[suite])}
+const jeux={"Carte":carte,"Quiz par équipes":equipes,"Le tueur":killer,"Téléphones":telephone,"Mime":mime,"Mot interdit":interdit,"La bombe":bombe,"2 vérités, 1 mensonge":verites,"Le 21":vingtEtUn,"Qui rit boit":rire,"Dans ma valise":valise,"La jauge":jauge};
+function suivant(){
+ const i=missions.findIndex(x=>x.r<=0);
+ if(i>=0){verdict(missions.splice(i,1)[0]);return}
+ depuis++;
+ if(Math.random()<.15){jeux[pioche("sp",Object.keys(jeux).slice(1).flatMap(k=>Array(["La jauge","Le tueur","Quiz par équipes","Dans ma valise","Qui rit boit","Le 21","2 vérités, 1 mensonge"].includes(k)?1:3).fill(k)))]()}else carte();
+}
+for(const [n,f] of Object.entries(jeux)){const b=document.createElement("button");b.textContent=n;b.onclick=f;$("menu").append(b)}
+let regles=[],perso=[],cours=false;
+function sauver(){try{localStorage.setItem("partie",JSON.stringify({noms,missions,regles,perso,paquets,cours}))}catch(e){}}
+function afficher(){
+ regles=regles.filter(r=>r.fin>Date.now());
+ $("regles").replaceChildren(...regles.map(r=>{const p=document.createElement("p"),n=Math.ceil((r.fin-Date.now())/1000);p.textContent="⏱ "+(n/60|0)+":"+String(n%60).padStart(2,"0")+" · "+r.t;return p}));
+}
+setInterval(afficher,1000);
+function ecrire(qui,fin){
+ if(!qui.length){fin();return}
+ const [n,...reste]=qui,c="#3b0a45";
+ ecran("Questions secrètes","Passe l’écran à "+n+". Les autres ne regardent pas.",c,[["Je suis "+n,()=>{
+  const champs=[1,2].map(i=>{const e=document.createElement("input");e.placeholder="Question "+i;e.autocomplete="off";return e});
+  ecran("Questions secrètes",n+", écris ce que tu veux. Ton prénom n’apparaîtra pas.",c,[["Valider et cacher",()=>{champs.forEach(e=>{if(e.value.trim())perso.push(e.value.trim())});ecrire(reste,fin)}]]);
+  $("actions").prepend(...champs);
+ }]]);
+}
+function accueil(){
+ $("start").textContent=cours?"Reprendre la partie":"Lancer la partie";$("neuf").hidden=!cours;
+}
+$("start").onclick=()=>{
+ const l=[...new Set($("names").value.split(/[\n,]/).map(s=>s.trim()).filter(Boolean))];
+ if(l.length<2){$("names").value="";$("names").placeholder="Ajoute au moins deux prénoms";$("names").focus();return}
+ const nouveaux=cours?l.filter(n=>!noms.includes(n)):l;
+ if(!cours){missions=[];regles=[];perso=[];paquets={};depuis=0}
+ noms=l;missions=missions.filter(m=>l.includes(m.a)&&l.includes(m.b));
+ try{localStorage.setItem("joueurs",$("names").value)}catch(e){}
+ $("setup").hidden=true;$("game").hidden=false;
+ ecrire(nouveaux,()=>{cours=true;afficher();carte()});
+};
+$("quit").onclick=()=>{clearTimeout(minuteur);clearInterval(tic);$("game").hidden=true;$("setup").hidden=false;accueil()};
+$("neuf").onclick=()=>{cours=false;regles=[];perso=[];missions=[];sauver();accueil()};
+try{
+ $("names").value=localStorage.getItem("joueurs")||"";
+ const p=JSON.parse(localStorage.getItem("partie"));
+ if(p&&p.cours){({noms,missions,regles,perso,paquets,cours}=p);$("names").value=noms.join("\n")}
+}catch(e){}
+accueil();
+</script>
+</body>
+</html>
